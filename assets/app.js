@@ -266,121 +266,179 @@ function setVideo(v, src, poster) { if (v.getAttribute('src') !== src) { if (pos
   $$('.chart, #rank').forEach(c => io.observe(c));
 })();
 
-/* ------------------------------------------------------------------ FreePair-Bench: 7 x 7 interlocking 3D jigsaw heatmap */
+/* ------------------------------------------------------------------ FreePair-Bench: wordmark -> logo -> 362 dots -> 49-tile jigsaw mosaic; cases pop out of tiles */
 (function bench() {
-  const B = FP.bench, grid = $('#grid'), card = $('#case'); if (!grid) return;
-  const lo = 17, hi = 45, a = [204, 237, 216], b = [8, 160, 80], CW = 80, CH = 64, TH = 11.2, CR = 11;
-  /* Balanced Eulerian tab/socket orientation: every interior piece has 2 knobs + 2 sockets (mix of opposite & L-shaped) */
-  const H = Array.from({ length: 8 }, () => Array(7).fill(0)), V = Array.from({ length: 7 }, () => Array(8).fill(0));
-  for (let r = 1; r < 7; r++) for (let k = 0; k < 7; k++) H[r][k] = (r + k) % 2 ? 1 : -1;
-  for (let r = 0; r < 7; r++) for (let k = 1; k < 7; k++) V[r][k] = (r + k) % 2 ? -1 : 1;
-  [[1, 2], [2, 5], [3, 1], [4, 4], [5, 3]].forEach(([vr, vk]) => { H[vr][vk - 1] *= -1; H[vr][vk] *= -1; V[vr - 1][vk] *= -1; V[vr][vk] *= -1; });
-  const f1 = v => v.toFixed(2);
-  function jEdge(x0, y0, x1, y1, nx, ny) {
-    const P = (u, v) => f1(x0 + u * (x1 - x0) + v * nx) + ' ' + f1(y0 + u * (y1 - y0) + v * ny);
-    return 'L' + P(.28, 0) +
-      'C' + P(.345, 0) + ',' + P(.405, -.06) + ',' + P(.382, .25) +
-      'C' + P(.355, .58) + ',' + P(.342, 1) + ',' + P(.50, 1) +
-      'C' + P(.658, 1) + ',' + P(.645, .58) + ',' + P(.618, .25) +
-      'C' + P(.595, -.06) + ',' + P(.655, 0) + ',' + P(.72, 0) +
-      'L' + P(1, 0);
+  const B = FP.bench, root = $('#mz'), inner = $('#mzin'), cv = $('#mzc'), card = $('#case'); if (!root) return;
+  const D = B.dims, G = B.grid, lo = 17, hi = 45, W = 1000, LW = 138, PAD = 2, TOP = 52, KL = 30, KD = 10.5;
+  const HUE = ['#3B6FF5', '#8A5CF6', '#E5484D', '#F29A0E', '#13A862', '#0B9FBF', '#E0459B'];
+  const H = 560, CW = W / 7, CH = H / 7;
+  const NARROW = matchMedia('(max-width:980px)');
+  const f = p => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mixW = (h, m) => 'rgb(' + rgb(h).map(x => Math.round(255 + (x - 255) * m)) + ')';
+
+  /* ---- geometry: an even 7 x 7 board; colour depth carries the count */
+  const T = [];
+  G.forEach((row, r) => row.forEach((v, k) => { const m = .26 + .74 * Math.pow((v - lo) / (hi - lo), .9), x = k * CW, y = r * CH;
+    T.push({ r, k, v, x0: x, x1: x + CW, y0: y, y1: y + CH, cx: x + CW / 2, cy: y + CH / 2, m, fill: mixW(HUE[r], m), ink: m > .56 && r !== 3 ? '#fff' : '#101713' }); }));
+  const tile = (r, k) => T[r * 7 + k];
+  /* jigsaw knobs: one on every vertical seam, and one per upper tile on each horizontal seam, where it overlaps a lower tile most */
+  const vK = {}, hK = [[], [], [], [], [], []];
+  for (let r = 0; r < 7; r++) for (let k = 0; k < 6; k++) { const t = tile(r, k); vK[r + ',' + k] = { p: t.cy, d: (r + k) % 2 ? 1 : -1 }; }
+  for (let r = 0; r < 6; r++) for (let k = 0; k < 7; k++) {
+    const up = tile(r, k); let best = null;
+    for (let j = 0; j < 7; j++) { const dn = tile(r + 1, j), a = Math.max(up.x0, dn.x0), b = Math.min(up.x1, dn.x1); if (b - a > (best ? best.b - best.a : 0)) best = { a, b }; }
+    if (best && best.b - best.a >= KL + 16) hK[r].push({ p: (best.a + best.b) / 2, d: (r + k) % 2 ? -1 : 1 });
   }
-  function pPath(r, k) {
-    const x0 = k * CW, x1 = x0 + CW, y0 = r * CH, y1 = y0 + CH;
-    const tl = !r && !k ? CR : 0, tr = !r && k === 6 ? CR : 0, br = r === 6 && k === 6 ? CR : 0, bl = r === 6 && !k ? CR : 0;
-    let d = 'M' + f1(x0 + tl) + ' ' + f1(y0);
-    d += r === 0 ? 'L' + f1(x1 - tr) + ' ' + f1(y0) + (tr ? 'A' + tr + ' ' + tr + ' 0 0 1 ' + f1(x1) + ' ' + f1(y0 + tr) : '') : jEdge(x0, y0, x1, y0, 0, H[r][k] * TH);
-    d += k === 6 ? 'L' + f1(x1) + ' ' + f1(y1 - br) + (br ? 'A' + br + ' ' + br + ' 0 0 1 ' + f1(x1 - br) + ' ' + f1(y1) : '') : jEdge(x1, y0, x1, y1, V[r][k + 1] * TH, 0);
-    d += r === 6 ? 'L' + f1(x0 + bl) + ' ' + f1(y1) + (bl ? 'A' + bl + ' ' + bl + ' 0 0 1 ' + f1(x0) + ' ' + f1(y1 - bl) : '') : jEdge(x1, y1, x0, y1, 0, H[r + 1][k] * TH);
-    d += k === 0 ? 'L' + f1(x0) + ' ' + f1(y0 + tl) + (tl ? 'A' + tl + ' ' + tl + ' 0 0 1 ' + f1(x0 + tl) + ' ' + f1(y0) : '') : jEdge(x0, y1, x0, y0, V[r][k] * TH, 0);
-    return d + 'Z';
+  const KN = [[.148, 0, .284, -.06, .232, .25], [.170, .58, .141, 1, .5, 1], [.859, 1, .830, .58, .768, .25], [.716, -.06, .852, 0, 1, 0]];
+  function run(horiz, fx, a, b, ks, rev) {
+    const P = (s, v) => horiz ? [s, fx + v] : [fx + v, s], segs = []; let cur = a;
+    ks.filter(q => q.p - KL / 2 > a && q.p + KL / 2 < b).sort((m, n) => m.p - n.p).forEach(q => {
+      const s0 = q.p - KL / 2; segs.push([P(cur, 0), P(s0, 0)]); let prev = P(s0, 0);
+      KN.forEach(c => { const p3 = P(s0 + c[4] * KL, c[5] * KD * q.d); segs.push([prev, P(s0 + c[0] * KL, c[1] * KD * q.d), P(s0 + c[2] * KL, c[3] * KD * q.d), p3]); prev = p3; });
+      cur = q.p + KL / 2;
+    });
+    segs.push([P(cur, 0), P(b, 0)]);
+    if (rev) { segs.reverse(); segs.forEach(s => s.reverse()); }
+    return segs.map(s => s.length === 2 ? 'L' + f(s[1]) : 'C' + f(s[1]) + ' ' + f(s[2]) + ' ' + f(s[3])).join('');
   }
-  /* True 3D sculpted cushion bevel + bottom tile thickness + soft drop shadow */
-  let defs = '<defs>' +
-    '<filter id="puz3D" x="-22%" y="-22%" width="144%" height="152%" color-interpolation-filters="sRGB">' +
-      '<feOffset in="SourceAlpha" dx="0" dy="2.6" result="shOff"/>' +
-      '<feGaussianBlur in="shOff" stdDeviation="1.7" result="shBlur"/>' +
-      '<feFlood flood-color="#0A2314" flood-opacity=".17" result="shCol"/>' +
-      '<feComposite in="shCol" in2="shBlur" operator="in" result="dropSh"/>' +
-      '<feOffset in="SourceAlpha" dx="0" dy="1.7" result="lipOff"/>' +
-      '<feFlood flood-color="#0B3D20" flood-opacity=".26" result="lipCol"/>' +
-      '<feComposite in="lipCol" in2="lipOff" operator="in" result="lip3D"/>' +
-      '<feOffset in="SourceAlpha" dx="2.0" dy="2.2" result="tlOff"/>' +
-      '<feGaussianBlur in="tlOff" stdDeviation="1.25" result="tlBlur"/>' +
-      '<feComposite in="SourceAlpha" in2="tlBlur" operator="out" result="tlRim"/>' +
-      '<feFlood flood-color="#FFFFFF" flood-opacity=".86" result="tlCol"/>' +
-      '<feComposite in="tlCol" in2="tlRim" operator="in" result="bevelHi"/>' +
-      '<feOffset in="SourceAlpha" dx="-1.9" dy="-2.1" result="brOff"/>' +
-      '<feGaussianBlur in="brOff" stdDeviation="1.4" result="brBlur"/>' +
-      '<feComposite in="SourceAlpha" in2="brBlur" operator="out" result="brRim"/>' +
-      '<feFlood flood-color="#052914" flood-opacity=".28" result="brCol"/>' +
-      '<feComposite in="brCol" in2="brRim" operator="in" result="bevelLo"/>' +
-      '<feMerge><feMergeNode in="dropSh"/><feMergeNode in="lip3D"/><feMergeNode in="SourceGraphic"/><feMergeNode in="bevelLo"/><feMergeNode in="bevelHi"/></feMerge>' +
-    '</filter>' +
-    '<filter id="puzLift3D" x="-30%" y="-30%" width="160%" height="175%" color-interpolation-filters="sRGB">' +
-      '<feOffset in="SourceAlpha" dx="0" dy="6.5" result="shOff"/>' +
-      '<feGaussianBlur in="shOff" stdDeviation="4.2" result="shBlur"/>' +
-      '<feFlood flood-color="#091E12" flood-opacity=".34" result="shCol"/>' +
-      '<feComposite in="shCol" in2="shBlur" operator="in" result="dropSh"/>' +
-      '<feOffset in="SourceAlpha" dx="0" dy="2.2" result="lipOff"/>' +
-      '<feFlood flood-color="#0A331B" flood-opacity=".38" result="lipCol"/>' +
-      '<feComposite in="lipCol" in2="lipOff" operator="in" result="lip3D"/>' +
-      '<feOffset in="SourceAlpha" dx="2.2" dy="2.4" result="tlOff"/>' +
-      '<feGaussianBlur in="tlOff" stdDeviation="1.3" result="tlBlur"/>' +
-      '<feComposite in="SourceAlpha" in2="tlBlur" operator="out" result="tlRim"/>' +
-      '<feFlood flood-color="#FFFFFF" flood-opacity=".92" result="tlCol"/>' +
-      '<feComposite in="tlCol" in2="tlRim" operator="in" result="bevelHi"/>' +
-      '<feOffset in="SourceAlpha" dx="-2.0" dy="-2.2" result="brOff"/>' +
-      '<feGaussianBlur in="brOff" stdDeviation="1.5" result="brBlur"/>' +
-      '<feComposite in="SourceAlpha" in2="brBlur" operator="out" result="brRim"/>' +
-      '<feFlood flood-color="#052914" flood-opacity=".32" result="brCol"/>' +
-      '<feComposite in="brCol" in2="brRim" operator="in" result="bevelLo"/>' +
-      '<feMerge><feMergeNode in="dropSh"/><feMergeNode in="lip3D"/><feMergeNode in="SourceGraphic"/><feMergeNode in="bevelLo"/><feMergeNode in="bevelHi"/></feMerge>' +
-    '</filter>' +
-    '<radialGradient id="puzSheen" cx=".32" cy=".28" r=".78"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#052412" stop-opacity=".10"/></radialGradient>';
-  let pieces = '', meta = [];
-  for (let r = 0; r < 7; r++) for (let k = 0; k < 7; k++) {
-    const id = 'pp-' + r + '-' + k, mid = 'pm-' + r + '-' + k, d = pPath(r, k);
-    const v = B.grid[r][k], u = Math.pow((v - lo) / (hi - lo), 1.12), col = 'rgb(' + a.map((x, i) => Math.round(x + (b[i] - x) * u)) + ')', dark = u > .55;
-    const tOut = r ? -H[r][k] : 0, rOut = k < 6 ? V[r][k + 1] : 0, bOut = r < 6 ? H[r + 1][k] : 0, lOut = k ? -V[r][k] : 0;
-    const tx = (k * CW + CW / 2 + (rOut - lOut) * 1.5).toFixed(1), ty = (r * CH + CH / 2 + (bOut - tOut) * 1.5 + .5).toFixed(1);
-    const tfill = dark ? '#FFFFFF' : '#122E1E', tsh = dark ? 'rgba(6,30,16,.32)' : 'rgba(255,255,255,.65)';
-    /* Mask erodes each piece by 1.3px -> crisp 2.6px physical die-cut gap between interlocking pieces */
-    defs += '<path id="' + id + '" d="' + d + '"/>' +
-      '<mask id="' + mid + '"><rect x="-20" y="-20" width="600" height="490" fill="#000"/><use href="#' + id + '" fill="#fff" stroke="#000" stroke-width="2.6" stroke-linejoin="round"/></mask>';
-    pieces += '<g class="pcell" role="button" tabindex="0" data-r="' + r + '" data-k="' + k + '" aria-label="Change ' + B.dims[r] + ', keep ' + B.dims[k] + ': ' + v + ' cases">' +
-      '<g filter="url(#puz3D)"><g mask="url(#' + mid + ')"><use href="#' + id + '" fill="' + col + '"/><use href="#' + id + '" fill="url(#puzSheen)"/></g></g>' +
-      '<text x="' + tx + '" y="' + ty + '" text-anchor="middle" dominant-baseline="central" fill="' + tfill + '" style="text-shadow:0 1px 1.5px ' + tsh + '">' + v + '</text></g>';
-    meta.push({ id, mid, col, dark, v, tx, ty, tfill, tsh, cx: k * CW + CW / 2, cy: r * CH + CH / 2 });
-  }
-  defs += '</defs>';
-  let h = '<div></div>' + B.dims.map((d, i) => '<div class="cl" style="grid-row:1;grid-column:' + (i + 2) + '" data-k="' + i + '">' + d + '</div>').join('');
-  for (let r = 0; r < 7; r++) h += '<div class="rl" style="grid-row:' + (r + 2) + ';grid-column:1" data-r="' + r + '">' + B.dims[r] + '</div>';
-  h += '<div class="puzwrap"><svg class="puzsvg" viewBox="0 0 560 448" role="group" aria-label="49 interlocking benchmark dimension puzzle cells">' +
-    defs +
-    '<g class="puz-board">' + pieces + '</g>' +
-    '<g class="puz-lift" id="puzLift"></g>' +
-    '</svg></div>';
-  grid.innerHTML = h;
-  const cells = $$('.pcell', grid), lift = $('#puzLift'), vid = $('video', card);
-  function sel(r, k) {
-    cells.forEach(c => { const cr = +c.dataset.r, ck = +c.dataset.k; c.classList.toggle('line', cr === r || ck === k); c.classList.toggle('hov-src', cr === r && ck === k); });
-    $$('.rl', grid).forEach(e => e.classList.toggle('on', +e.dataset.r === r)); $$('.cl', grid).forEach(e => e.classList.toggle('on', +e.dataset.k === k));
-    const m = meta[r * 7 + k];
-    lift.setAttribute('transform', 'translate(' + m.cx + ',' + (m.cy - 3.5) + ') scale(1.06) translate(' + (-m.cx) + ',' + (-m.cy) + ')');
-    lift.innerHTML = '<g filter="url(#puzLift3D)"><g mask="url(#' + m.mid + ')"><use href="#' + m.id + '" fill="' + m.col + '"/><use href="#' + m.id + '" fill="url(#puzSheen)"/></g></g>' +
-      '<g mask="url(#' + m.mid + ')"><use href="#' + m.id + '" fill="none" stroke="#101713" stroke-width="4.6" stroke-linejoin="round"/></g>' +
-      '<text x="' + m.tx + '" y="' + m.ty + '" text-anchor="middle" dominant-baseline="central" fill="' + m.tfill + '" style="text-shadow:0 1px 1.5px ' + m.tsh + '">' + m.v + '</text>';
-    const c = B.cells[r * 7 + k]; $('.ch', card).textContent = 'Change ' + B.dims[r]; $('.kp', card).textContent = 'Keep ' + B.dims[k]; $('.n', card).textContent = '1 of ' + B.grid[r][k] + ' cases';
+  T.forEach(t => {
+    const top = t.r ? hK[t.r - 1] : [], bot = t.r < 6 ? hK[t.r] : [], rk = t.k < 6 ? [vK[t.r + ',' + t.k]] : [], lk = t.k ? [vK[t.r + ',' + (t.k - 1)]] : [];
+    t.d = 'M' + f([t.x0, t.y0]) + run(1, t.y0, t.x0, t.x1, top) + run(0, t.x1, t.y0, t.y1, rk) + run(1, t.y1, t.x0, t.x1, bot, 1) + run(0, t.x0, t.y0, t.y1, lk, 1) + 'Z';
+    t.delay = Math.hypot((t.cx - W / 2) / W, (t.cy - H / 2) / H) / Math.hypot(.5, .5) * .5;
+  });
+  const label = t => '<text class="n" x="' + t.cx.toFixed(1) + '" y="' + (t.cy + 1).toFixed(1) + '" text-anchor="middle" dominant-baseline="central" fill="' + t.ink + '">' + t.v + '</text>';
+
+  /* ---- build the SVG */
+  let s = '<svg class="mzsvg" viewBox="' + (-LW) + ' ' + (-TOP) + ' ' + (W + LW + PAD) + ' ' + (H + TOP + PAD) + '" role="group" aria-label="FreePair-Bench cases for each changed and kept dimension">' +
+    '<defs><clipPath id="mzclip"><rect width="' + W + '" height="' + H + '" rx="14"/></clipPath>' +
+    '<filter id="mzlf" x="-40%" y="-40%" width="180%" height="190%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="9" stdDeviation="9" flood-color="#0B110E" flood-opacity=".34"/></filter></defs>';
+  for (let r = 0; r < 7; r++) { const a = tile(r, 0);
+    s += '<rect class="mz-rb" data-r="' + r + '" x="-12" y="' + (a.y0 + 3).toFixed(1) + '" width="5" height="' + (a.y1 - a.y0 - 6).toFixed(1) + '" rx="2.5" fill="' + HUE[r] + '"/>' +
+      '<text class="mz-rl" data-r="' + r + '" x="-24" y="' + a.cy.toFixed(1) + '" text-anchor="end" dominant-baseline="central">' + D[r] + '</text>'; }
+  s += '<text class="mz-ax" x="0" y="' + (-TOP + 12) + '" dominant-baseline="central">Columns: what must be <tspan>kept</tspan></text>';
+  for (let k = 0; k < 7; k++) s += '<text class="mz-cl" data-k="' + k + '" x="' + (k * CW + CW / 2).toFixed(1) + '" y="-14" text-anchor="middle">' + D[k] + '</text>';
+  s += '<g clip-path="url(#mzclip)">';
+  T.forEach((t, i) => { s += '<g class="mz-t" tabindex="0" role="button" data-i="' + i + '" style="--d:' + t.delay.toFixed(3) + 's" aria-label="Change ' + D[t.r] + ', keep ' + D[t.k] + ': ' + t.v + ' cases"><path d="' + t.d + '" fill="' + t.fill + '"/>' + label(t) + '</g>'; });
+  s += '</g><rect class="mz-frame" width="' + W + '" height="' + H + '" rx="14"/><g class="mz-lift" id="mzlift"></g></svg>';
+  inner.insertAdjacentHTML('beforeend', s);
+  const svg = $('.mzsvg', inner), tiles = $$('.mz-t', svg), lift = $('#mzlift'), vid = $('video', card);
+  const scale = () => svg.getBoundingClientRect().width / (W + LW + PAD);
+
+  /* ---- selecting a tile: lift it, keep its row and its kept dimension bright, open the case */
+  let cur = -1, open = false, ready = false, touring = true, tourT = 0, closeT = 0;
+  function fill(t) {
+    const c = B.cells[t.r * 7 + t.k]; card.style.setProperty('--hue', HUE[t.r]);
+    $('.ch', card).textContent = 'Change ' + D[t.r]; $('.kp', card).textContent = 'Keep ' + D[t.k]; $('.n', card).textContent = '1 of ' + t.v + ' cases';
     if (!c) return; $('.q', card).textContent = '“' + c.ins + '”'; $('.c1', card).textContent = c.change; $('.c2', card).textContent = c.keep;
     setVideo(vid, 'media/bench/' + c.id + '.mp4', 'media/bench/' + c.id + '.jpg');
   }
-  cells.forEach(c => {
-    const f = () => sel(+c.dataset.r, +c.dataset.k);
-    c.addEventListener('pointerenter', f); c.addEventListener('focus', f); c.addEventListener('click', f);
-    c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f(); } });
+  function place(t, grow) {
+    if (NARROW.matches) return;
+    const k = scale(), tx = (t.x0 + LW) * k, ty = (t.y0 + TOP) * k, tw = (t.x1 - t.x0) * k, th = (t.y1 - t.y0) * k;
+    const cw = card.offsetWidth, ch = card.offsetHeight, bl = LW * k + 8, br = (LW + W) * k - cw - 8, bt = TOP * k + 6, bb = (TOP + H) * k - ch - 6;
+    const left = Math.min(Math.max(t.cx <= W / 2 ? tx + tw + 16 : tx - cw - 16, bl), br), top = Math.min(Math.max(ty + th / 2 - ch / 2, bt), bb);
+    card.classList.toggle('mv', open && !grow); card.style.left = left + 'px'; card.style.top = top + 'px';
+    if (grow) {
+      card.classList.add('on');
+      if (!REDUCED) card.animate([{ transform: 'translate(' + (tx - left) + 'px,' + (ty - top) + 'px) scale(' + tw / cw + ',' + th / ch + ')', opacity: .35 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.2,.95,.25,1)' });
+    }
+    open = true;
+  }
+  function shut() {
+    if (!open || NARROW.matches) return; open = false;
+    const t = T[cur], k = scale(), left = parseFloat(card.style.left), top = parseFloat(card.style.top);
+    const done = () => { if (!open) card.classList.remove('on'); };
+    if (REDUCED || !t) return done();
+    card.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(' + ((t.x0 + LW) * k - left) + 'px,' + ((t.y0 + TOP) * k - top) + 'px) scale(' + (t.x1 - t.x0) * k / card.offsetWidth + ',' + (t.y1 - t.y0) * k / card.offsetHeight + ')', opacity: 0 }], { duration: 340, easing: 'cubic-bezier(.5,0,.75,0)' }).onfinish = done;
+    cur = -1; root.classList.remove('sel'); lift.innerHTML = ''; $$('.mz-rl,.mz-cl', svg).forEach(e => e.classList.remove('on')); $$('.mz-rb', svg).forEach(e => e.classList.remove('on'));
+  }
+  function sel(i) {
+    if (!ready) return; clearTimeout(closeT);
+    const t = T[i], wasOpen = open; if (i === cur && open) return; cur = i;
+    root.classList.add('sel');
+    tiles.forEach((e, j) => e.classList.toggle('hot', T[j].r === t.r || T[j].k === t.k));
+    $$('.mz-rl', svg).forEach(e => e.classList.toggle('on', +e.dataset.r === t.r)); $$('.mz-cl', svg).forEach(e => e.classList.toggle('on', +e.dataset.k === t.k)); $$('.mz-rb', svg).forEach(e => e.classList.toggle('on', +e.dataset.r === t.r));
+    lift.innerHTML = '<g filter="url(#mzlf)" transform="translate(' + t.cx.toFixed(1) + ' ' + (t.cy - 3).toFixed(1) + ') scale(1.08) translate(' + (-t.cx).toFixed(1) + ' ' + (-t.cy).toFixed(1) + ')"><path d="' + t.d + '" fill="' + t.fill + '"/>' + label(t) + '</g>';
+    fill(t); place(t, !wasOpen);
+  }
+  const stopTour = () => { if (touring) { touring = false; clearTimeout(tourT); } };
+  tiles.forEach((e, i) => {
+    e.addEventListener('pointerenter', ev => { if (ev.pointerType !== 'touch') { stopTour(); sel(i); } });
+    e.addEventListener('click', () => { stopTour(); sel(i); });
+    e.addEventListener('focus', () => { stopTour(); sel(i); });
+    e.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); stopTour(); sel(i); } });
   });
-  sel(2, 4);
+  svg.addEventListener('pointerleave', ev => { if (ev.pointerType === 'touch' || touring) return; closeT = setTimeout(shut, 260); });
+  addEventListener('resize', () => { if (open && cur >= 0) place(T[cur], false); });
+  const TOUR = [[2, 4], [4, 3], [5, 4], [0, 2], [6, 0]];
+  function tour(j) { if (!touring) return; sel(TOUR[j % TOUR.length][0] * 7 + TOUR[j % TOUR.length][1]); tourT = setTimeout(() => tour(j + 1), 3800); }
+  function live() { ready = true; root.classList.add('live'); if (NARROW.matches) { touring = false; sel(2 * 7 + 4); } else tour(0); }
+
+  /* ---- the opening: FreePair-Bench -> the FreePair mark -> one dot per case -> tiles */
+  if (REDUCED) { root.classList.add('in'); cv.remove(); live(); return; }
+  const ctx = cv.getContext('2d'), WORD = 'FreePair-Bench', SUB = '362 cases · 7 changed × 7 kept dimensions';
+  const GS = [[0, [63, 123, 255]], [.48, [154, 102, 255]], [1, [255, 138, 58]]];
+  const ease = { o3: x => 1 - Math.pow(1 - x, 3), i2: x => x * x, io: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, back: x => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2) };
+  const cl = x => Math.min(1, Math.max(0, x)), lerp = (a, b, x) => a + (b - a) * x;
+  const C0 = [W / 2, H / 2 - 14], LK = 1.55, LOGO = [[-37, -6, 49, 32, [63, 123, 255]], [-12, -26, 49, 32, [255, 155, 58]]];   // the mark, centred
+  /* one dot per case, landing on a small grid inside its tile */
+  const dots = [];
+  T.forEach((t, ti) => {
+    const w = t.x1 - t.x0 - 18, h = t.y1 - t.y0 - 18, n = t.v, cols = Math.max(1, Math.round(Math.sqrt(n * w / h))), rows = Math.ceil(n / cols);
+    for (let i = 0; i < n; i++) {
+      const c = i % cols, r = Math.floor(i / cols), L = LOGO[t.cx < W / 2 ? 0 : 1];
+      const sx = C0[0] + (L[0] + Math.random() * L[2]) * LK, sy = C0[1] + (L[1] + Math.random() * L[3]) * LK;
+      const tx = t.x0 + 9 + (c + .5) * w / cols, ty = t.y0 + 9 + (r + .5) * h / rows, dx = tx - sx, dy = ty - sy, sw = .32 + Math.random() * .1, far = Math.hypot(dx / W, dy / H) / .72;
+      dots.push({ ti, sx, sy, tx, ty, qx: (sx + tx) / 2 - dy * sw, qy: (sy + ty) / 2 + dx * sw, a: 2.45 + far * .3 + Math.random() * .08, dur: .62 + far * .18 + Math.random() * .08, c0: L[4], c1: rgb(HUE[t.r]) });
+    }
+  });
+  let t0 = 0, k = 1, letters = null; const REV = 3.72;
+  function size() {
+    k = scale(); const dpr = Math.min(2, devicePixelRatio || 1);
+    cv.style.left = LW * k + 'px'; cv.style.top = TOP * k + 'px'; cv.style.width = W * k + 'px'; cv.style.height = H * k + 'px';
+    cv.width = Math.round(W * k * dpr); cv.height = Math.round(H * k * dpr); ctx.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
+  }
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  function frame(now) {
+    const t = (now - t0) / 1000; ctx.clearRect(0, 0, W, H);
+    /* 1 · the wordmark wipes in, holds, then every letter is pulled into the centre */
+    if (t < 2.05) {
+      ctx.font = '700 92px Poppins, sans-serif'; ctx.textBaseline = 'middle';
+      if (!letters) { const tw = ctx.measureText(WORD).width, x0 = W / 2 - tw / 2; letters = { x0, tw, ch: WORD.split('').map((c, i) => ({ c, x: x0 + ctx.measureText(WORD.slice(0, i)).width, w: ctx.measureText(c).width })) }; }
+      const wipe = ease.o3(cl(t / .8)), gc = x => { const u = cl((x - letters.x0) / letters.tw); for (let i = 1; i < GS.length; i++) if (u <= GS[i][0]) { const a = GS[i - 1], b = GS[i], q = (u - a[0]) / (b[0] - a[0]); return 'rgb(' + a[1].map((v, j) => Math.round(lerp(v, b[1][j], q))) + ')'; } };
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, letters.x0 + (letters.tw + 40) * wipe, H); ctx.clip();
+      letters.ch.forEach((L, i) => { const q = ease.i2(cl((t - 1.45 - i * .016) / .42)), cx = L.x + L.w / 2, g = ctx.createLinearGradient(-L.w / 2, 0, L.w / 2, 0);
+        g.addColorStop(0, gc(L.x)); g.addColorStop(1, gc(L.x + L.w));
+        ctx.save(); ctx.globalAlpha = 1 - q; ctx.translate(lerp(cx, C0[0], q), C0[1]); ctx.scale(1 - .92 * q, 1 - .55 * q); ctx.fillStyle = g; ctx.fillText(L.c, -L.w / 2, 0); ctx.restore(); });
+      ctx.restore();
+      const sa = cl((t - .35) / .4) * (1 - cl((t - 1.3) / .25));
+      if (sa > 0) { ctx.globalAlpha = sa; ctx.font = '600 18px Inter, sans-serif'; ctx.fillStyle = '#727D75'; ctx.textAlign = 'center'; ctx.fillText(SUB, W / 2, C0[1] + 70); ctx.textAlign = 'start'; ctx.globalAlpha = 1; }
+    }
+    /* 2 · the FreePair mark pops out of the collapse, squeezes, and bursts */
+    if (t > 1.78 && t < 2.75) {
+      const p = ease.back(cl((t - 1.78) / .38)), sq = 1 - .14 * Math.sin(Math.PI * cl((t - 2.2) / .25)), a = 1 - cl((t - 2.47) / .14), sc = LK * p * sq;
+      ctx.save(); ctx.globalAlpha = a; ctx.translate(C0[0], C0[1]); ctx.scale(sc, sc);
+      LOGO.forEach((L, i) => { rr(L[0], L[1], L[2], L[3], 8); ctx.fillStyle = 'rgb(' + L[4] + ')'; ctx.fill(); if (i) { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.stroke(); } });
+      ctx.restore();
+    }
+    /* 3 · one dot per case swirls out to its tile; 4 · each tile grows out of its dots */
+    if (t > 2.4) {
+      for (const d of dots) {
+        const q = cl((t - d.a) / d.dur); if (q <= 0) continue;
+        const e = ease.io(q), u = 1 - e, x = u * u * d.sx + 2 * u * e * d.qx + e * e * d.tx, y = u * u * d.sy + 2 * u * e * d.qy + e * e * d.ty;
+        const tl = T[d.ti], g = cl((t - REV - tl.delay) / .3); if (g >= 1) continue;
+        const px = lerp(x, tl.cx, ease.i2(g) * .6), py = lerp(y, tl.cy, ease.i2(g) * .6), cc = d.c0.map((v, j) => Math.round(lerp(v, d.c1[j], cl(q * 1.4))));
+        ctx.globalAlpha = 1 - g; ctx.fillStyle = 'rgb(' + cc + ')'; ctx.beginPath(); ctx.arc(px, py, 3.3 + 1.2 * Math.sin(Math.PI * q), 0, 6.283); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (t >= REV && !root.classList.contains('in')) root.classList.add('in');
+    if (t < REV + 1.05) requestAnimationFrame(frame); else { cv.remove(); live(); }
+  }
+  function go() { size(); t0 = performance.now(); requestAnimationFrame(frame); }
+  const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); (document.fonts ? document.fonts.load('700 92px Poppins') : Promise.resolve()).then(go, go); } }, { threshold: .2, rootMargin: '0px 0px -30% 0px' });
+  io.observe(inner);
 })();
 
 /* ------------------------------------------------------------------ results */
