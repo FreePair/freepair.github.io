@@ -23,8 +23,14 @@ const QT = (location.hash.match(/t=([\d.]+)/) || [])[1];                 // #t=3
   const G = FP.hero, box = $('#wallbox'), vid = $('#wallv'), cv = $('#wallc'), glow = $('#glow'), tip = $('#tip');
   if (!cv) return;
   const ctx = cv.getContext('2d'), W = G.W, H = G.H, PW = G.PW, PH = G.PH;
-  const letter = document.createElement('canvas'); letter.width = W; letter.height = H; const lx = letter.getContext('2d');
-  const reveal = document.createElement('canvas'); reveal.width = W; reveal.height = H; const rx = reveal.getContext('2d');
+  const letter = document.createElement('canvas'), lx = letter.getContext('2d'), reveal = document.createElement('canvas'), rx = reveal.getContext('2d');
+  /* render at the size the wall is shown (never above 1920 wide); all drawing stays in 1920 x 1040 units */
+  function fit() {
+    const pw = Math.min(W, Math.round((box.clientWidth || W) * Math.min(devicePixelRatio || 1, 1.5))), sc = pw / W, ph = Math.round(H * sc);
+    if (cv.width === pw) return;
+    [cv, letter, reveal].forEach(c => { c.width = pw; c.height = ph; });
+    [ctx, lx, rx].forEach(c => c.setTransform(sc, 0, 0, sc, 0, 0)); dirty = true;
+  }
   const mask = new Image(), poster = new Image(); let ready = 0;
   mask.onload = poster.onload = () => { if (++ready === 2) start(); };
   mask.src = 'media/hero/mask.png'; poster.src = 'media/hero/wall.jpg';
@@ -59,11 +65,11 @@ const QT = (location.hash.match(/t=([\d.]+)/) || [])[1];                 // #t=3
     lx.drawImage(src(), 0, 0, W, H);
     lx.globalCompositeOperation = 'color'; lx.globalAlpha = .5; lx.fillStyle = wash; lx.fillRect(0, 0, W, H);
     lx.globalCompositeOperation = 'screen'; lx.globalAlpha = .34; lx.fillRect(0, 0, W, H);
-    lx.globalCompositeOperation = 'destination-in'; lx.globalAlpha = 1; lx.drawImage(mask, 0, 0);
+    lx.globalCompositeOperation = 'destination-in'; lx.globalAlpha = 1; lx.drawImage(mask, 0, 0, W, H);
     if (t < END) {
       rx.clearRect(0, 0, W, H); rx.fillStyle = '#fff';
       for (const [q, ts] of lit) { const a = ss((t - ts) / (.3 * K)); if (a > 0) { rx.globalAlpha = a; rx.fillRect(q.x, q.y, PW, PH); } }
-      rx.globalAlpha = 1; lx.drawImage(reveal, 0, 0);
+      rx.globalAlpha = 1; lx.drawImage(reveal, 0, 0, W, H);
     }
     lx.globalCompositeOperation = 'source-over';
   }
@@ -74,9 +80,10 @@ const QT = (location.hash.match(/t=([\d.]+)/) || [])[1];                 // #t=3
     const m = G.mark; if (x >= m[0] && x <= m[0] + m[2] && y >= m[1] && y <= m[1] + m[3]) return MARK;
     return at[Math.floor(y / PH) + ',' + Math.floor(x / PW)] || null;
   }
-  cv.addEventListener('pointermove', e => { hover = pick(e); cv.style.cursor = hover ? 'pointer' : 'default'; });
-  cv.addEventListener('pointerdown', e => { hover = pick(e); });
-  cv.addEventListener('pointerleave', () => { hover = null; });
+  const setHover = h => { if (h !== hover) { hover = h; dirty = true; } };
+  cv.addEventListener('pointermove', e => { setHover(pick(e)); cv.style.cursor = hover ? 'pointer' : 'default'; });
+  cv.addEventListener('pointerdown', e => { setHover(pick(e)); });
+  cv.addEventListener('pointerleave', () => { setHover(null); });
   const ROUTE = { semantic: ['Semantic', '#B79CFF'], visual: ['Visual', '#7DB4FF'], motion: ['Motion', '#FFB06A'] };
   function card(p) {
     if (p === shown) return; shown = p;
@@ -93,14 +100,26 @@ const QT = (location.hash.match(/t=([\d.]+)/) || [])[1];                 // #t=3
     left = Math.max(12, Math.min(box.clientWidth - tw - 12, left));
     tip.style.transform = 'translate(' + Math.round(left) + 'px,' + Math.round(top) + 'px)'; tip.classList.add('on');
   }
-  let t0 = null, running = true, last = 0;
+  let t0 = null, running = true, dirty = true, vframe = -1, lastDraw = -1e9, glowOp = '';
+  /* the wall clip is 8 fps: outside of tweens, only redraw when it shows a new frame */
+  const VFPS = 8, vf = () => vid.readyState >= 2 ? Math.floor(vid.currentTime * VFPS) : -1;
+  function moving(t) {
+    if (t < END + .7 * K) return true;                                    // lighting the word, then the other pairs fading in
+    if (amb && !hover) { const u = t - amb.t; if (u < .75 || (u > 2.35 && u < 3.25)) return true; }   // a highlighted pair fading in or out
+    return false;
+  }
+  addEventListener('resize', fit); fit();
   new IntersectionObserver(es => { running = es[0].isIntersecting; if (running) { if (!REDUCED) { const pr = vid.play(); if (pr) pr.catch(() => {}); } requestAnimationFrame(frame); } else { vid.pause(); card(null); } }, { threshold: 0.02 }).observe(box);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && running) requestAnimationFrame(frame); });
   function frame(now) {
     if (!ready || ready < 2) return;
     if (t0 == null) t0 = now;
     const t = QT != null ? parseFloat(QT) : REDUCED ? END + 60 : (now - t0) / 1000;
-    if (now - lastLetter > 60 || t < END) { renderLetter(t); lastLetter = now; }
+    const f = vf(), newFrame = f !== vframe;
+    const mv = moving(t), gap = now - lastDraw;
+    if (!(dirty || newFrame || (mv && (t < END + .7 * K || gap > 30)) || gap > 250)) { if (running && !document.hidden && QT == null && !REDUCED) requestAnimationFrame(frame); return; }
+    if (newFrame || t < END || dirty || lastLetter < 0) { renderLetter(t); lastLetter = now; }
+    vframe = f; dirty = false; lastDraw = now;
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H);
     const ia = ss((t - .3 * K) / (.6 * K));
     if (ia > 0) {      // the mark: one real pair, source behind and target in front
@@ -108,9 +127,9 @@ const QT = (location.hash.match(/t=([\d.]+)/) || [])[1];                 // #t=3
       for (const r of G.markRects) { if (ctx.roundRect) ctx.roundRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, G.markR); else ctx.rect(r[0], r[1], r[2], r[3]); }
       ctx.clip(); ctx.globalAlpha = ia; ctx.drawImage(src(), m[0], m[1], m[2], m[3], m[0], m[1], m[2], m[3]); ctx.restore(); ctx.globalAlpha = 1;
     }
-    ctx.drawImage(letter, 0, 0);
+    ctx.drawImage(letter, 0, 0, W, H);
     let done = 0; for (const p of inl) done += ss((t - p.t - .4 * K) / (.3 * K));
-    glow.style.opacity = (.62 * done / inl.length).toFixed(3);
+    const go = (.62 * done / inl.length).toFixed(3); if (go !== glowOp) { glow.style.opacity = go; glowOp = go; }
     ctx.lineCap = 'round'; ctx.globalCompositeOperation = 'lighter';
     for (const p of inl) { const u = (t - p.t) / (.36 * K); if (u <= 0) continue; const al = t < p.t + .8 * K ? 1 : Math.max(0, 1 - (t - p.t - .8 * K) / (.9 * K)); if (al > .01) link(p.A, p.B, p.bend, Math.min(1, u), p.col, al, 2.4); }
     ctx.globalCompositeOperation = 'source-over';
@@ -129,7 +148,7 @@ const QT = (location.hash.match(/t=([\d.]+)/) || [])[1];                 // #t=3
     if (running && !document.hidden && QT == null && !REDUCED) requestAnimationFrame(frame);
     else if (REDUCED) { /* one static frame; redraw on hover */ }
   }
-  function start() { requestAnimationFrame(frame); if (REDUCED) cv.addEventListener('pointermove', () => requestAnimationFrame(frame)); }
+  function start() { fit(); dirty = true; requestAnimationFrame(frame); if (REDUCED) cv.addEventListener('pointermove', () => requestAnimationFrame(frame)); }
 })();
 
 /* ------------------------------------------------------------------ videos play only while they are on screen */
