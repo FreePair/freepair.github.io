@@ -266,26 +266,120 @@ function setVideo(v, src, poster) { if (v.getAttribute('src') !== src) { if (pos
   $$('.chart, #rank').forEach(c => io.observe(c));
 })();
 
-/* ------------------------------------------------------------------ FreePair-Bench: 7 x 7 grid, one case per cell */
+/* ------------------------------------------------------------------ FreePair-Bench: 7 x 7 interlocking 3D jigsaw heatmap */
 (function bench() {
   const B = FP.bench, grid = $('#grid'), card = $('#case'); if (!grid) return;
-  const lo = 17, hi = 45, a = [228, 245, 234], b = [8, 168, 85];
-  let h = '<div></div>' + B.dims.map((d, i) => '<div class="cl" data-k="' + i + '">' + d + '</div>').join('');
-  for (let r = 0; r < 7; r++) {
-    h += '<div class="rl" data-r="' + r + '">' + B.dims[r] + '</div>';
-    for (let k = 0; k < 7; k++) { const v = B.grid[r][k], u = Math.pow((v - lo) / (hi - lo), 1.15), c = a.map((x, i) => Math.round(x + (b[i] - x) * u));
-      h += '<button type="button" class="c" data-r="' + r + '" data-k="' + k + '" style="background:rgb(' + c + ');color:' + (u > .6 ? '#fff' : '#14301F') + '" aria-label="Change ' + B.dims[r] + ', keep ' + B.dims[k] + ': ' + v + ' cases">' + v + '</button>'; }
+  const lo = 17, hi = 45, a = [204, 237, 216], b = [8, 160, 80], CW = 80, CH = 64, TH = 11.2, CR = 11;
+  /* Balanced Eulerian tab/socket orientation: every interior piece has 2 knobs + 2 sockets (mix of opposite & L-shaped) */
+  const H = Array.from({ length: 8 }, () => Array(7).fill(0)), V = Array.from({ length: 7 }, () => Array(8).fill(0));
+  for (let r = 1; r < 7; r++) for (let k = 0; k < 7; k++) H[r][k] = (r + k) % 2 ? 1 : -1;
+  for (let r = 0; r < 7; r++) for (let k = 1; k < 7; k++) V[r][k] = (r + k) % 2 ? -1 : 1;
+  [[1, 2], [2, 5], [3, 1], [4, 4], [5, 3]].forEach(([vr, vk]) => { H[vr][vk - 1] *= -1; H[vr][vk] *= -1; V[vr - 1][vk] *= -1; V[vr][vk] *= -1; });
+  const f1 = v => v.toFixed(2);
+  function jEdge(x0, y0, x1, y1, nx, ny) {
+    const P = (u, v) => f1(x0 + u * (x1 - x0) + v * nx) + ' ' + f1(y0 + u * (y1 - y0) + v * ny);
+    return 'L' + P(.28, 0) +
+      'C' + P(.345, 0) + ',' + P(.405, -.06) + ',' + P(.382, .25) +
+      'C' + P(.355, .58) + ',' + P(.342, 1) + ',' + P(.50, 1) +
+      'C' + P(.658, 1) + ',' + P(.645, .58) + ',' + P(.618, .25) +
+      'C' + P(.595, -.06) + ',' + P(.655, 0) + ',' + P(.72, 0) +
+      'L' + P(1, 0);
   }
+  function pPath(r, k) {
+    const x0 = k * CW, x1 = x0 + CW, y0 = r * CH, y1 = y0 + CH;
+    const tl = !r && !k ? CR : 0, tr = !r && k === 6 ? CR : 0, br = r === 6 && k === 6 ? CR : 0, bl = r === 6 && !k ? CR : 0;
+    let d = 'M' + f1(x0 + tl) + ' ' + f1(y0);
+    d += r === 0 ? 'L' + f1(x1 - tr) + ' ' + f1(y0) + (tr ? 'A' + tr + ' ' + tr + ' 0 0 1 ' + f1(x1) + ' ' + f1(y0 + tr) : '') : jEdge(x0, y0, x1, y0, 0, H[r][k] * TH);
+    d += k === 6 ? 'L' + f1(x1) + ' ' + f1(y1 - br) + (br ? 'A' + br + ' ' + br + ' 0 0 1 ' + f1(x1 - br) + ' ' + f1(y1) : '') : jEdge(x1, y0, x1, y1, V[r][k + 1] * TH, 0);
+    d += r === 6 ? 'L' + f1(x0 + bl) + ' ' + f1(y1) + (bl ? 'A' + bl + ' ' + bl + ' 0 0 1 ' + f1(x0) + ' ' + f1(y1 - bl) : '') : jEdge(x1, y1, x0, y1, 0, H[r + 1][k] * TH);
+    d += k === 0 ? 'L' + f1(x0) + ' ' + f1(y0 + tl) + (tl ? 'A' + tl + ' ' + tl + ' 0 0 1 ' + f1(x0 + tl) + ' ' + f1(y0) : '') : jEdge(x0, y1, x0, y0, V[r][k] * TH, 0);
+    return d + 'Z';
+  }
+  /* True 3D sculpted cushion bevel + bottom tile thickness + soft drop shadow */
+  let defs = '<defs>' +
+    '<filter id="puz3D" x="-22%" y="-22%" width="144%" height="152%" color-interpolation-filters="sRGB">' +
+      '<feOffset in="SourceAlpha" dx="0" dy="2.6" result="shOff"/>' +
+      '<feGaussianBlur in="shOff" stdDeviation="1.7" result="shBlur"/>' +
+      '<feFlood flood-color="#0A2314" flood-opacity=".17" result="shCol"/>' +
+      '<feComposite in="shCol" in2="shBlur" operator="in" result="dropSh"/>' +
+      '<feOffset in="SourceAlpha" dx="0" dy="1.7" result="lipOff"/>' +
+      '<feFlood flood-color="#0B3D20" flood-opacity=".26" result="lipCol"/>' +
+      '<feComposite in="lipCol" in2="lipOff" operator="in" result="lip3D"/>' +
+      '<feOffset in="SourceAlpha" dx="2.0" dy="2.2" result="tlOff"/>' +
+      '<feGaussianBlur in="tlOff" stdDeviation="1.25" result="tlBlur"/>' +
+      '<feComposite in="SourceAlpha" in2="tlBlur" operator="out" result="tlRim"/>' +
+      '<feFlood flood-color="#FFFFFF" flood-opacity=".86" result="tlCol"/>' +
+      '<feComposite in="tlCol" in2="tlRim" operator="in" result="bevelHi"/>' +
+      '<feOffset in="SourceAlpha" dx="-1.9" dy="-2.1" result="brOff"/>' +
+      '<feGaussianBlur in="brOff" stdDeviation="1.4" result="brBlur"/>' +
+      '<feComposite in="SourceAlpha" in2="brBlur" operator="out" result="brRim"/>' +
+      '<feFlood flood-color="#052914" flood-opacity=".28" result="brCol"/>' +
+      '<feComposite in="brCol" in2="brRim" operator="in" result="bevelLo"/>' +
+      '<feMerge><feMergeNode in="dropSh"/><feMergeNode in="lip3D"/><feMergeNode in="SourceGraphic"/><feMergeNode in="bevelLo"/><feMergeNode in="bevelHi"/></feMerge>' +
+    '</filter>' +
+    '<filter id="puzLift3D" x="-30%" y="-30%" width="160%" height="175%" color-interpolation-filters="sRGB">' +
+      '<feOffset in="SourceAlpha" dx="0" dy="6.5" result="shOff"/>' +
+      '<feGaussianBlur in="shOff" stdDeviation="4.2" result="shBlur"/>' +
+      '<feFlood flood-color="#091E12" flood-opacity=".34" result="shCol"/>' +
+      '<feComposite in="shCol" in2="shBlur" operator="in" result="dropSh"/>' +
+      '<feOffset in="SourceAlpha" dx="0" dy="2.2" result="lipOff"/>' +
+      '<feFlood flood-color="#0A331B" flood-opacity=".38" result="lipCol"/>' +
+      '<feComposite in="lipCol" in2="lipOff" operator="in" result="lip3D"/>' +
+      '<feOffset in="SourceAlpha" dx="2.2" dy="2.4" result="tlOff"/>' +
+      '<feGaussianBlur in="tlOff" stdDeviation="1.3" result="tlBlur"/>' +
+      '<feComposite in="SourceAlpha" in2="tlBlur" operator="out" result="tlRim"/>' +
+      '<feFlood flood-color="#FFFFFF" flood-opacity=".92" result="tlCol"/>' +
+      '<feComposite in="tlCol" in2="tlRim" operator="in" result="bevelHi"/>' +
+      '<feOffset in="SourceAlpha" dx="-2.0" dy="-2.2" result="brOff"/>' +
+      '<feGaussianBlur in="brOff" stdDeviation="1.5" result="brBlur"/>' +
+      '<feComposite in="SourceAlpha" in2="brBlur" operator="out" result="brRim"/>' +
+      '<feFlood flood-color="#052914" flood-opacity=".32" result="brCol"/>' +
+      '<feComposite in="brCol" in2="brRim" operator="in" result="bevelLo"/>' +
+      '<feMerge><feMergeNode in="dropSh"/><feMergeNode in="lip3D"/><feMergeNode in="SourceGraphic"/><feMergeNode in="bevelLo"/><feMergeNode in="bevelHi"/></feMerge>' +
+    '</filter>' +
+    '<radialGradient id="puzSheen" cx=".32" cy=".28" r=".78"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#052412" stop-opacity=".10"/></radialGradient>';
+  let pieces = '', meta = [];
+  for (let r = 0; r < 7; r++) for (let k = 0; k < 7; k++) {
+    const id = 'pp-' + r + '-' + k, mid = 'pm-' + r + '-' + k, d = pPath(r, k);
+    const v = B.grid[r][k], u = Math.pow((v - lo) / (hi - lo), 1.12), col = 'rgb(' + a.map((x, i) => Math.round(x + (b[i] - x) * u)) + ')', dark = u > .55;
+    const tOut = r ? -H[r][k] : 0, rOut = k < 6 ? V[r][k + 1] : 0, bOut = r < 6 ? H[r + 1][k] : 0, lOut = k ? -V[r][k] : 0;
+    const tx = (k * CW + CW / 2 + (rOut - lOut) * 1.5).toFixed(1), ty = (r * CH + CH / 2 + (bOut - tOut) * 1.5 + .5).toFixed(1);
+    const tfill = dark ? '#FFFFFF' : '#122E1E', tsh = dark ? 'rgba(6,30,16,.32)' : 'rgba(255,255,255,.65)';
+    /* Mask erodes each piece by 1.3px -> crisp 2.6px physical die-cut gap between interlocking pieces */
+    defs += '<path id="' + id + '" d="' + d + '"/>' +
+      '<mask id="' + mid + '"><rect x="-20" y="-20" width="600" height="490" fill="#000"/><use href="#' + id + '" fill="#fff" stroke="#000" stroke-width="2.6" stroke-linejoin="round"/></mask>';
+    pieces += '<g class="pcell" role="button" tabindex="0" data-r="' + r + '" data-k="' + k + '" aria-label="Change ' + B.dims[r] + ', keep ' + B.dims[k] + ': ' + v + ' cases">' +
+      '<g filter="url(#puz3D)"><g mask="url(#' + mid + ')"><use href="#' + id + '" fill="' + col + '"/><use href="#' + id + '" fill="url(#puzSheen)"/></g></g>' +
+      '<text x="' + tx + '" y="' + ty + '" text-anchor="middle" dominant-baseline="central" fill="' + tfill + '" style="text-shadow:0 1px 1.5px ' + tsh + '">' + v + '</text></g>';
+    meta.push({ id, mid, col, dark, v, tx, ty, tfill, tsh, cx: k * CW + CW / 2, cy: r * CH + CH / 2 });
+  }
+  defs += '</defs>';
+  let h = '<div></div>' + B.dims.map((d, i) => '<div class="cl" style="grid-row:1;grid-column:' + (i + 2) + '" data-k="' + i + '">' + d + '</div>').join('');
+  for (let r = 0; r < 7; r++) h += '<div class="rl" style="grid-row:' + (r + 2) + ';grid-column:1" data-r="' + r + '">' + B.dims[r] + '</div>';
+  h += '<div class="puzwrap"><svg class="puzsvg" viewBox="0 0 560 448" role="group" aria-label="49 interlocking benchmark dimension puzzle cells">' +
+    defs +
+    '<g class="puz-board">' + pieces + '</g>' +
+    '<g class="puz-lift" id="puzLift"></g>' +
+    '</svg></div>';
   grid.innerHTML = h;
-  const cells = $$('.c', grid), vid = $('video', card);
+  const cells = $$('.pcell', grid), lift = $('#puzLift'), vid = $('video', card);
   function sel(r, k) {
-    cells.forEach(c => { const cr = +c.dataset.r, ck = +c.dataset.k; c.classList.toggle('hov', cr === r && ck === k); c.classList.toggle('line', cr === r || ck === k); });
+    cells.forEach(c => { const cr = +c.dataset.r, ck = +c.dataset.k; c.classList.toggle('line', cr === r || ck === k); c.classList.toggle('hov-src', cr === r && ck === k); });
     $$('.rl', grid).forEach(e => e.classList.toggle('on', +e.dataset.r === r)); $$('.cl', grid).forEach(e => e.classList.toggle('on', +e.dataset.k === k));
+    const m = meta[r * 7 + k];
+    lift.setAttribute('transform', 'translate(' + m.cx + ',' + (m.cy - 3.5) + ') scale(1.06) translate(' + (-m.cx) + ',' + (-m.cy) + ')');
+    lift.innerHTML = '<g filter="url(#puzLift3D)"><g mask="url(#' + m.mid + ')"><use href="#' + m.id + '" fill="' + m.col + '"/><use href="#' + m.id + '" fill="url(#puzSheen)"/></g></g>' +
+      '<g mask="url(#' + m.mid + ')"><use href="#' + m.id + '" fill="none" stroke="#101713" stroke-width="4.6" stroke-linejoin="round"/></g>' +
+      '<text x="' + m.tx + '" y="' + m.ty + '" text-anchor="middle" dominant-baseline="central" fill="' + m.tfill + '" style="text-shadow:0 1px 1.5px ' + m.tsh + '">' + m.v + '</text>';
     const c = B.cells[r * 7 + k]; $('.ch', card).textContent = 'Change ' + B.dims[r]; $('.kp', card).textContent = 'Keep ' + B.dims[k]; $('.n', card).textContent = '1 of ' + B.grid[r][k] + ' cases';
     if (!c) return; $('.q', card).textContent = '“' + c.ins + '”'; $('.c1', card).textContent = c.change; $('.c2', card).textContent = c.keep;
     setVideo(vid, 'media/bench/' + c.id + '.mp4', 'media/bench/' + c.id + '.jpg');
   }
-  cells.forEach(c => { const f = () => sel(+c.dataset.r, +c.dataset.k); c.addEventListener('pointerenter', f); c.addEventListener('focus', f); c.addEventListener('click', f); });
+  cells.forEach(c => {
+    const f = () => sel(+c.dataset.r, +c.dataset.k);
+    c.addEventListener('pointerenter', f); c.addEventListener('focus', f); c.addEventListener('click', f);
+    c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f(); } });
+  });
   sel(2, 4);
 })();
 
