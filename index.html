@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreePair: Scaling Video Editing Pretraining with Real-World Videos</title>
+<meta name="description" content="FreePair mines 1.3M matched editing pairs from 40M real-world video clips and pretrains a 5B video editor on them.">
+<meta property="og:title" content="FreePair: Scaling Video Editing Pretraining with Real-World Videos">
+<meta property="og:description" content="1.3M matched editing pairs mined from real videos. A 5B video editor pretrained on them ranks first on FreePair-Bench.">
+<meta property="og:image" content="https://freepair.github.io/media/film/poster.jpg">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 74 52'%3E%3Crect x='0' y='20' width='49' height='32' rx='8' fill='%234D75FA'/%3E%3Crect x='25' y='0' width='49' height='32' rx='8' fill='%23F88F32'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css?v=20261207e">
+</head>
+<body>
+
+<nav class="nav" aria-label="Sections"><div class="wrap">
+  <a class="brand" href="#top"><svg viewBox="0 0 74 52" aria-hidden="true"><defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3F7BFF"/><stop offset="1" stop-color="#5B6FF5"/></linearGradient><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFA53A"/><stop offset="1" stop-color="#F27A2A"/></linearGradient></defs><rect x="0" y="20" width="49" height="32" rx="8" fill="url(#ga)"/><rect x="25" y="0" width="49" height="32" rx="8" fill="url(#gb)" stroke="rgba(0,0,0,.25)" stroke-width="3"/></svg>FreePair</a>
+  <a class="l" href="#overview">Overview</a><a class="l" href="#data">FreePair-Data</a><a class="l" href="#training">Training</a><a class="l" href="#scaling">Scaling</a><a class="l" href="#bench">FreePair-Bench</a><a class="l" href="#results">Results</a><a class="l" href="#gallery">Gallery</a>
+</div></nav>
+
+<header class="hero" id="top">
+  <div class="wallbox" id="wallbox">
+    <video id="wallv" src="media/hero/wall.mp4" poster="media/hero/wall.jpg" muted loop playsinline autoplay preload="auto" aria-hidden="true"></video>
+    <img class="glow" id="glow" src="media/hero/glow.jpg" alt="">
+    <canvas id="wallc" width="1920" height="1040" role="img" aria-label="A wall of real video clips. Matched pairs link up one by one and light the word FreePair."></canvas>
+    <div class="scrim"></div>
+    <div class="tip" id="tip" aria-live="polite">
+      <div class="two"><figure><video muted loop playsinline></video><span class="tagf">Source</span></figure><figure><video muted loop playsinline></video><span class="tagf">Target</span></figure></div>
+      <p class="route"></p>
+      <dl class="kv"><dt style="color:#FF8A7C">Difference</dt><dd class="d"></dd><dt style="color:var(--neon)">Shared</dt><dd class="s"></dd></dl>
+    </div>
+  </div>
+  <div class="htext">
+    <h1>Scaling Video Editing Pretraining with <span style="white-space:nowrap">Real-World</span> Videos</h1>
+    <p class="people">Jiazhe Wei<sup>*</sup>, Jiajun Liang<sup>*</sup>, Ken Li<sup>*</sup>, Binxin Yang, Yukang Cao, Zhengyao Lv, Wenbo Hu, Ruichuan An, Shaohan Yu, Zeyu Lou, Jiexuan Zhang, Xihua Wang, Zhipeng Huang, Canmiao Fu, Chen Li, Jing LYU, Caifeng Shan, Ziwei Liu, Chenyang Si</p>
+    <p class="aff">PRLab@Nanjing University · WeChat Vision, Tencent · S-Lab@Nanyang Technological University · Peking University<br><sup>*</sup>Equal contribution</p>
+    <div class="links"><a class="btn go" href="#" data-todo="paper">Paper</a><a class="btn" href="#" data-todo="code">Code</a><a class="btn" href="#" data-todo="data">FreePair-Data</a><a class="btn" href="#" data-todo="bench">FreePair-Bench</a></div>
+  </div>
+  <p class="hint">Every tile is real footage. Hover a letter or highlighted clip to inspect its matched pair.</p>
+</header>
+
+<main>
+<div class="affbar" aria-label="Affiliated institutions"><div class="wrap">
+  <ul class="afflist">
+    <li><img class="lg-prlab" src="media/logos/prlab_nju.png" width="982" height="270" alt="PRLab, Nanjing University"></li>
+    <li><img class="lg-wechat" src="media/logos/wechat.png" width="834" height="233" alt="WeChat Vision, Tencent"></li>
+    <li><img class="lg-ntu" src="media/logos/ntu.png" width="752" height="270" alt="S-Lab, Nanyang Technological University"></li>
+    <li><img class="lg-pku" src="media/logos/pku.png" width="924" height="260" alt="Peking University"></li>
+  </ul>
+</div></div>
+
+<section class="film" id="overview"><div class="wrap cols">
+  <div><h2>Real videos already contain editing pairs</h2><p class="lede">FreePair mines 1.3M matched pairs from 40M real-world clips, capturing diverse transformations without synthetic artifacts. Pretrained on these pairs and refined on a compact synthetic set, our 5B editor achieves state-of-the-art results on OpenVE-Bench and FreePair-Bench.</p></div>
+  <div class="player"><video id="film" controls playsinline preload="none" poster="media/film/poster.jpg"><source src="media/film/freepair_demo_1080p.mp4" type="video/mp4">Your browser cannot play this video. <a href="media/film/freepair_demo_1080p.mp4">Download it</a> instead.</video></div>
+</div></section>
+
+<section class="stage" id="data" aria-label="FreePair-Data pipeline">
+  <div class="pin">
+    <div class="wrap shead">
+      <div><h2>FreePair-Data</h2><p class="scap" id="scap"></p></div>
+      <ol class="steps" id="steps">
+        <li><button type="button"><b>Pool preparation</b>40M clips in pools of 2M</button></li>
+        <li><button type="button"><b>1 · Retrieval</b>three complementary streams</button></li>
+        <li><button type="button"><b>2 · Verification</b>reranker &amp; VLM screening</button></li>
+        <li><button type="button"><b>3 · Annotation</b>four-part relational captions</button></li>
+      </ol>
+    </div>
+    <div class="poolbox" id="poolbox">
+      <div class="beats" id="beats" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span>scroll</span></div>
+      <canvas id="poolc" width="1920" height="860" role="img" aria-label="A pool of real clips. Candidate links appear in three colours, most are removed by two checks, and the surviving pairs turn green."></canvas>
+      <ul class="sig" id="sig"><li style="--c:var(--violet)"><b>Semantic</b><span>≈18% of candidates</span></li><li style="--c:var(--blue)"><b>Visual</b><span>≈32% of candidates</span></li><li style="--c:var(--orange)"><b>Motion</b><span>≈50% of candidates</span></li></ul>
+      <div class="anno" id="anno">
+        <div class="two"><figure><video muted loop playsinline preload="none" src="media/pairs/xpot_source.mp4"></video><span class="tagf">Source</span></figure><figure><video muted loop playsinline preload="none" src="media/pairs/xpot_target.mp4"></video><span class="tagf">Target</span></figure></div>
+        <dl><dt style="color:#B79CFF">Source</dt><dd>A lidded clay jar; a dark-handled tool at the seam</dd><dt style="color:#7DB4FF">Target</dt><dd>An inverted cup; a wire-loop tool trims downward</dd><dt style="color:#FF8A7C">Difference</dt><dd>jar → cup, tool → wire loop, dim → bright light</dd><dt style="color:var(--neon)">Shared</dt><dd>same spinning wheel, same hands, same close-up</dd></dl>
+      </div>
+    </div>
+    <div class="wrap funnel" id="funnel">
+      <div><b data-k="0">2 trillion</b><span>possible pairs in a pool of 2M clips</span></div>
+      <div><b data-k="1">703K</b><span>candidates from three streams</span></div>
+      <div><b data-k="2">68.6K</b><span>pass both verification gates</span></div>
+      <div><b data-k="3">65.3K</b><span>annotated with four-part descriptions</span></div>
+      <div class="sum"><b data-k="4">1.3M</b><span>matched pairs across 20 pools, real video on both sides</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="pipefig" id="pipeline"><div class="wrap">
+  <h3>The FreePair-Data pipeline</h3>
+  <p class="lede">Guided by seven content dimensions, the pipeline processes 40M clips in 20 pools of 2M—narrowing roughly 703K candidates per pool to 65.3K verified pairs, or 1.3M matched pairs in total.</p>
+  <figure class="pfig"><button type="button" aria-label="Enlarge the FreePair-Data pipeline figure"><img src="media/paper/data_pipeline.webp" width="2600" height="1592" loading="lazy" alt="Figure from the paper: the FreePair-Data pipeline. Stage 0 prepares the clip pool, Stage 1 retrieves candidates with three streams, Stage 2 verifies them with a reranker and a VLM judge, Stage 3 writes the four-part annotation."></button><figcaption>Click the figure to enlarge it.</figcaption></figure>
+  <ol class="explain">
+    <li style="--c:#3B7A2A"><b>Stage 0 · Data pool preparation</b>Raw videos from public datasets, web crawls, and an in-house collection are split into single-shot clips, cropped of overlays and black bars, filtered for visual quality and motion, deduplicated against benchmarks, and captioned into a 40M-clip pool.</li>
+    <li style="--c:#BD2824"><b>Stage 1 · Complementary candidate retrieval</b>A single feature cannot capture every editing relation, so three streams run in parallel: semantic (Qwen3-VL-Embedding), visual (DINOv3), and motion (CoTracker3). Merging mutual nearest neighbors across streams yields ~703K candidates per pool.</li>
+    <li style="--c:#24509E"><b>Stage 2 · Correspondence verification</b>Two gates filter out superficial matches: a bidirectional reranker first removes generic scene overlaps (retaining ~11%), and a VLM judge then inspects all seven dimensions, keeping pairs with both concrete shared content and a clear change.</li>
+    <li style="--c:#C88A10;--ct:#9E6704"><b>Stage 3 · Relational annotation</b>To prevent cross-clip hallucination, a VLM first describes each clip independently, then compares both to summarize what changes and what stays consistent—yielding a four-part description of source, target, difference, and shared content.</li>
+  </ol>
+  <div class="agentloop" style="--c:#1E5E7A">
+    <div class="al-head">
+      <span class="al-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3m-6 3h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Z"/><circle cx="9.5" cy="12.5" r="1" fill="currentColor"/><circle cx="14.5" cy="12.5" r="1" fill="currentColor"/><path d="M9.5 16h5"/></svg></span>
+      <b>Agent-in-the-loop calibration</b>
+    </div>
+    <p>Instead of hand-tuning cutoffs across heterogeneous features, an agent probes small candidate batches, audits borderline pairs, and calibrates per-stream filtering thresholds before scaling across all pools.</p>
+    <div class="al-cycle" aria-label="Calibration loop"><span>Probe</span><i>→</i><span>Audit</span><i>→</i><span>Adjust</span><i>↻</i></div>
+  </div>
+</div></section>
+
+<section class="train" id="training"><div class="wrap">
+  <h2>FreePair Training</h2>
+  <p class="lede">Built on a 5B video diffusion transformer, FreePair trains in two stages: first pretraining on 1M matched video pairs and 1M image edits to learn broad transformation priors, then post-training on 500K synthetic video pairs and 500K image edits for precise instruction following and content preservation.</p>
+  <div class="infig">
+    <figure class="pfig"><button type="button" aria-label="Enlarge the FreePair framework figure"><img src="media/paper/framework.webp" width="2600" height="639" loading="lazy" alt="Figure from the paper: overview of FreePair. Data coverage analysis, broad transformation pretraining, instruction enrichment, and precise control alignment."></button><figcaption>Click the figure to enlarge it.</figcaption></figure>
+    <ol class="explain">
+      <li style="--c:#4A515B"><b>1 · Data coverage analysis</b>Matched video pairs cover motion, camera, and scene changes far more richly than synthetic datasets, while appearance and style shifts occur less frequently. Mixing in image editing pairs balances coverage across all seven dimensions.</li>
+      <li style="--c:#24509E"><b>2 · Broad transformation pretraining</b>Clean source tokens are concatenated with noised target tokens along the sequence so every transformer layer attends to the source. Matched video pairs use four-part relational descriptions and image edits use instructions, mixed 1:1.</li>
+      <li style="--c:#6340BC"><b>3 · Instruction enrichment</b>To bridge brief user prompts with relational pretraining, a fine-tuned Qwen3.5 expands the source video and instruction into explicit difference and preservation descriptions—without seeing the target, so the same enrichment runs at inference.</li>
+      <li style="--c:#101713"><b>4 · Precise control alignment</b>Conditioned on enriched instructions, post-training on 500K curated synthetic video pairs and 500K image edits sharpens instruction adherence and fine-grained preservation of unedited content.</li>
+    </ol>
+  </div>
+</div></section>
+
+<section class="scale" id="scaling"><div class="wrap">
+  <h2>Scaling with real pairs</h2>
+  <p class="lede">Pretraining on real-world matched pairs scales smoothly while substantially cutting dataset construction cost (evaluated on OpenVE-Bench).</p>
+  <div class="charts">
+    <div class="chart"><h3>More matched pairs, better editing</h3><p class="sub">Under identical synthetic post-training, editing quality rises steadily as matched-pair pretraining scales to 1M pairs.</p><div id="chartA"></div></div>
+    <div class="chart"><h3>Same budget, higher score</h3><p class="sub">Pretraining on matched pairs before synthetic post-training outperforms training on synthetic pairs alone under the same budget.</p><div id="chartB"></div><div class="gain"><b>+0.23</b>at 500K training pairs</div></div>
+    <div class="chart wide"><div><h3>3.6–12.9× fewer GPU-hours</h3><p class="sub">Estimated GPU-hours to construct 1.3M video pairs, based on each synthetic dataset’s reported cost scaled to 1.3M pairs.</p></div><div class="hb" id="chartC"></div></div>
+  </div>
+</div></section>
+
+<section class="bench" id="bench"><div class="wrap">
+  <div class="head">
+    <div><h2>FreePair-Bench</h2><p class="lede">Derived from real-world video pairs, FreePair-Bench evaluates requested edits and content preservation across seven dimensions, with 17–45 cases for every change–keep pair.</p></div>
+    <div class="stats"><div><b>362</b><span>cases</span></div><div><b>516</b><span>change units</span></div><div><b>1,205</b><span>keep checks</span></div><div><b>27%</b><span>multi-dimension edits</span></div></div>
+  </div>
+  <div class="board">
+    <div class="gridwrap"><p class="axis">Columns: what must be <b>kept</b></p><div class="grid" id="grid" role="grid" aria-label="Number of cases for each changed and kept dimension"></div><p class="rowsnote">Rows: changed dimension. Hover or tap any cell to inspect a benchmark case.</p></div>
+    <div class="case" id="case" aria-live="polite">
+      <div class="where"><span class="chip ch"></span><span class="chip kp"></span><span class="n"></span></div>
+      <figure><video muted loop playsinline preload="none"></video><span class="tagf">Source video</span></figure>
+      <p class="q"></p>
+      <dl class="kv"><dt style="color:#B93223">Change</dt><dd class="c1"></dd><dt style="color:var(--green-deep)">Keep</dt><dd class="c2"></dd></dl>
+    </div>
+  </div>
+  <p class="evalnote">Gemini 2.5 Pro evaluates each case on Edit, Keep, and Quality (1–5). Keep and Quality are capped by Edit so leaving the source video unchanged cannot inflate scores.</p>
+</div></section>
+
+<section class="results" id="results"><div class="wrap">
+  <h2>Results</h2>
+  <div class="cols">
+    <div><h3>Ranked first on FreePair-Bench</h3><div id="rank"></div><p class="small">Overall score (1–5) across 362 cases, alongside diffusion backbone size and reported synthetic/real training video pairs (excluding image pairs).</p></div>
+    <div><h3>Against the strongest baselines</h3>
+      <div class="tabs" id="cmptabs" role="tablist"></div>
+      <div class="cmp" id="cmp"></div>
+    </div>
+  </div>
+  <div class="many">
+    <h3>One video, many edits</h3>
+    <div class="manybox">
+      <figure class="msrc"><video muted loop playsinline preload="none"></video><span class="tagf">Source</span></figure>
+      <figure class="mout"><video muted loop playsinline preload="none"></video><span class="tagf">FreePair</span></figure>
+      <div class="mctl"><div class="tabs" id="showtabs" role="tablist"></div><ul id="edits"></ul></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="gallery" id="gallery"><div class="wrap gwrap">
+  <aside class="gside">
+    <h2>Editing gallery</h2>
+    <p class="lede">Twelve examples per editing category. Insets show the source clip—hover or tap any video to compare with the source in place.</p>
+    <div class="gtabs" id="gtabs" role="tablist" aria-label="Kind of edit" aria-orientation="vertical"></div>
+  </aside>
+  <div class="ggrid" id="ggrid" aria-live="polite"></div>
+</div></section>
+
+<section class="cite" id="citation"><div class="wrap">
+  <h2>Citation</h2>
+  <div class="bib"><button class="btn" id="copy" type="button">Copy</button><pre id="bibtex">@article{wei2026freepair,
+  title   = {FreePair: Scaling Video Editing Pretraining with Real-World Videos},
+  author  = {Wei, Jiazhe and Liang, Jiajun and Li, Ken and Yang, Binxin and Cao, Yukang and Lv, Zhengyao and Hu, Wenbo and An, Ruichuan and Yu, Shaohan and Lou, Zeyu and Zhang, Jiexuan and Wang, Xihua and Huang, Zhipeng and Fu, Canmiao and Li, Chen and LYU, Jing and Shan, Caifeng and Liu, Ziwei and Si, Chenyang},
+  year    = {2026}
+}</pre></div>
+</div></section>
+</main>
+
+<dialog id="zoom" aria-label="Enlarged figure"><img alt=""><p>Click anywhere to close</p></dialog>
+
+<footer><div class="wrap"><span class="fb">FreePair</span><span>Scaling Video Editing Pretraining with Real-World Videos</span><a href="#top">Back to top</a></div></footer>
+
+<script src="assets/data.js?v=20261207e"></script>
+<script src="assets/app.js?v=20261207e"></script>
+</body>
+</html>
