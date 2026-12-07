@@ -27,7 +27,7 @@ const QT = (location.hash.match(/t=([\d.]+)/) || [])[1];                 // #t=3
   /* render at the size the wall is shown (never above 1920 wide); all drawing stays in 1920 x 1040 units */
   function fit() {
     const pw = Math.min(W, Math.round((box.clientWidth || W) * Math.min(devicePixelRatio || 1, 1.5))), sc = pw / W, ph = Math.round(H * sc);
-    if (cv.width === pw) return;
+    if (cv.width === pw && letter.width === pw && reveal.width === pw) return;
     [cv, letter, reveal].forEach(c => { c.width = pw; c.height = ph; });
     [ctx, lx, rx].forEach(c => c.setTransform(sc, 0, 0, sc, 0, 0)); dirty = true;
   }
